@@ -1,0 +1,9 @@
+aws_region           = "us-east-1"
+vpc_cidr             = "10.0.0.0/16"
+instance_type        = "t3.micro"
+asg_min_size         = 1
+asg_desired_capacity = 1
+asg_max_size         = 3
+db_instance_type     = "db.t3.micro"
+db_name              = "ecommerce_1"
+db_username          = "app_admin"

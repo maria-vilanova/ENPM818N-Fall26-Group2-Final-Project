@@ -1,0 +1,16 @@
+aws_s3_bucket.terraform_state: Creating...
+aws_s3_bucket.terraform_state: Creation complete after 1s [id=enpm818n-group2-shared-terraform-state]
+aws_s3_bucket_public_access_block.terraform_state: Creating...
+aws_s3_bucket_server_side_encryption_configuration.terraform_state: Creating...
+aws_s3_bucket_versioning.terraform_state: Creating...
+aws_s3_bucket_public_access_block.terraform_state: Creation complete after 0s [id=enpm818n-group2-shared-terraform-state]
+aws_s3_bucket_server_side_encryption_configuration.terraform_state: Creation complete after 1s [id=enpm818n-group2-shared-terraform-state]
+aws_s3_bucket_versioning.terraform_state: Creation complete after 2s [id=enpm818n-group2-shared-terraform-state]
+
+Apply complete! Resources: 4 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+shared_state_bucket_arn = "arn:aws:s3:::enpm818n-group2-shared-terraform-state"
+shared_state_bucket_domain = "enpm818n-group2-shared-terraform-state.s3.amazonaws.com"
+shared_state_bucket_id = "enpm818n-group2-shared-terraform-state"

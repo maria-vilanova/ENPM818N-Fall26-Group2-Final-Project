@@ -1,0 +1,34 @@
+# Terraform local provider files
+.terraform/
+
+# Terraform state files
+*.tfstate
+*.tfstate.*
+
+# Saved Terraform execution plans
+*.tfplan
+
+# Terraform crash logs
+crash.log
+crash.*.log
+
+# Terraform override files
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Local Terraform CLI configuration
+.terraformrc
+terraform.rc
+
+# Environment files and secrets
+.env
+.env.*
+*.pem
+*.key
+*.tfvars.json
+*.auto.tfvars
+
+# Local source review export
+terraform-source-review.txt
