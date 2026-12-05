@@ -1,31 +1,13 @@
-# Retrieve an official Canonical Ubuntu 24.04 LTS AMI
+# Fetch the specific 'pinned' base Ubuntu 24.04 LTS AMI for the builder
+# Using a base AMI ID that we've already tested in production previously
+# Although retrieving latest official Canonical image is more ideal,
+# this should help avoid AMI replacements during team project development/testing
 data "aws_ami" "base_ami" {
-  most_recent = true
-  owners      = ["099720109477"]
+  owners = ["099720109477"]
 
   filter {
-    name   = "name"
-    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"]
-  }
-
-  filter {
-    name   = "architecture"
-    values = ["x86_64"]
-  }
-
-  filter {
-    name   = "virtualization-type"
-    values = ["hvm"]
-  }
-
-  filter {
-    name   = "root-device-type"
-    values = ["ebs"]
-  }
-
-  filter {
-    name   = "state"
-    values = ["available"]
+    name   = "image-id"
+    values = [var.base_ami_id]
   }
 }
 
