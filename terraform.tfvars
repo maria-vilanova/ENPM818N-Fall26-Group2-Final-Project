@@ -1,5 +1,6 @@
 aws_region           = "us-east-1"
 vpc_cidr             = "10.0.0.0/16"
+base_ami_id          = "ami-0b9493369813fed42"
 instance_type        = "t3.micro"
 asg_min_size         = 1
 asg_desired_capacity = 1

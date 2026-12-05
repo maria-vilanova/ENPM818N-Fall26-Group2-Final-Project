@@ -10,6 +10,12 @@ variable "vpc_cidr" {
   default     = "10.0.0.0/16"
 }
 
+# NOTE: This would be a base AMI ID we've already tested in production previously
+variable "base_ami_id" {
+  description = "Approved base Ubuntu 24.04 LTS AMI for the EC2 AMI builder instance"
+  type        = string
+}
+
 variable "instance_type" {
   description = "EC2 instance type for the web application"
   type        = string
