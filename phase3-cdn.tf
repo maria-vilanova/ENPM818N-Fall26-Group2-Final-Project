@@ -47,15 +47,45 @@ resource "aws_cloudfront_distribution" "phase3" {
     origin_access_control_id = aws_cloudfront_origin_access_control.phase3_assets.id
   }
 
+  origin {
+    domain_name = "enpm818n.us.ci"
+    origin_id   = "phase3-storefront"
+
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+    }
+  }
+
   default_cache_behavior {
-    target_origin_id       = "phase3-static"
+    target_origin_id       = "phase3-storefront"
     viewer_protocol_policy = "redirect-to-https"
-    allowed_methods        = ["GET", "HEAD"]
+    allowed_methods        = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
     cached_methods         = ["GET", "HEAD"]
     compress               = true
 
-    # AWS-managed CachingOptimized policy.
-    cache_policy_id = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+    # CachingDisabled and AllViewerExceptHostHeader.
+    # Keep application cookies and use the origin hostname for the Host header.
+    cache_policy_id          = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
+    origin_request_policy_id = "b689b0a8-53d0-40ab-baf2-68738e2966ac"
+  }
+
+  dynamic "ordered_cache_behavior" {
+    for_each = local.phase3_assets
+
+    content {
+      path_pattern           = "/${ordered_cache_behavior.key}"
+      target_origin_id       = "phase3-static"
+      viewer_protocol_policy = "redirect-to-https"
+      allowed_methods        = ["GET", "HEAD"]
+      cached_methods         = ["GET", "HEAD"]
+      compress               = true
+
+      # AWS-managed CachingOptimized policy.
+      cache_policy_id = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+    }
   }
 
   restrictions {
