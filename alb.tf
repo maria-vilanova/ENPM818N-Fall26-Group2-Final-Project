@@ -47,18 +47,47 @@ resource "aws_lb_target_group" "alb_target_group" {
   }
 }
 
-# HTTP listener forwarding traffic to application instances
+# HTTP listener redirecting traffic to HTTPS
 resource "aws_lb_listener" "alb_listener" {
   load_balancer_arn = aws_lb.alb.arn
   port              = 80
   protocol          = "HTTP"
 
   default_action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.alb_target_group.arn
+    type = "redirect"
+
+    redirect {
+      host        = "enpm818n.us.ci"
+      port        = "443"
+      protocol    = "HTTPS"
+      path        = "/#{path}"
+      query       = "#{query}"
+      status_code = "HTTP_301"
+    }
   }
 
   tags = {
     Name = "${local.name_prefix}-http-listener"
+  }
+}
+
+# Reference the existing ACM certificate
+data "aws_acm_certificate" "alb_certificate" {
+  domain      = "enpm818n.us.ci"
+  statuses    = ["ISSUED"]
+  most_recent = true
+}
+
+# HTTPS listener forwarding traffic to application instances
+resource "aws_lb_listener" "alb_https_listener" {
+  load_balancer_arn = aws_lb.alb.arn
+  port              = 443
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
+  certificate_arn   = data.aws_acm_certificate.alb_certificate.arn
+
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.alb_target_group.arn
   }
 }
