@@ -32,6 +32,16 @@ apt-get install -y \
     ca-certificates \
     jq
 
+# Install AWS RDS TLS certificate bundle
+install -d -o root -g www-data -m 0750 /etc/enpm818n
+install -d -o root -g root -m 0755 /etc/enpm818n/certs
+curl --fail --silent --show-error --location \
+    https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem \
+    -o /etc/enpm818n/certs/global-bundle.pem
+chown root:root /etc/enpm818n/certs/global-bundle.pem
+chmod 644 /etc/enpm818n/certs/global-bundle.pem
+test -s /etc/enpm818n/certs/global-bundle.pem
+sudo -u www-data test -r /etc/enpm818n/certs/global-bundle.pem
 # Install AWS CLI via Ubuntu snap if not already present
 if ! command -v aws >/dev/null 2>&1; then
   snap install aws-cli --classic
@@ -79,6 +89,7 @@ rm -f "$WEB_ROOT/README.md"
 # Set up runtime database settings for application
 PHP_PASS=$(printf '%s' "$DB_PASS" | sed "s/\\\\/\\\\\\\\/g; s/'/\\\\'/g")
 mkdir -p /etc/enpm818n
+install -o root -g www-data -m 0640 /dev/null /etc/enpm818n/database.php
 cat << EOF > /etc/enpm818n/database.php
 <?php
 
@@ -114,12 +125,23 @@ if (!is_readable($config)) {
 $db = require $config;
 
 try {
-    $con = new mysqli(
+    $con = mysqli_init();
+    $con->options(MYSQLI_OPT_SSL_VERIFY_SERVER_CERT, true);
+    $con->ssl_set(
+        null,
+        null,
+        '/etc/enpm818n/certs/global-bundle.pem',
+        null,
+        null
+    );
+    $con->real_connect(
         $db['host'],
         $db['username'],
         $db['password'],
         $db['database'],
-        $db['port']
+        $db['port'],
+        null,
+        MYSQLI_CLIENT_SSL
     );
 
     $con->set_charset('utf8mb4');
@@ -155,11 +177,14 @@ EOF
 
 # Safely initialize the database schema & initial data from the Database/ subfolder once
 CNF_PASS=$(printf '%s' "$DB_PASS" | sed 's/\\/\\\\/g; s/"/\\"/g')
+install -o root -g root -m 0600 /dev/null /root/.my.cnf
 cat <<EOF > /root/.my.cnf
 [client]
 host=${db_host}
 user=$DB_USER
 password="$CNF_PASS"
+ssl-mode=VERIFY_IDENTITY
+ssl-ca=/etc/enpm818n/certs/global-bundle.pem
 EOF
 chmod 600 /root/.my.cnf
 
@@ -219,6 +244,21 @@ HEALTH_RESPONSE="$(curl --fail --silent --show-error \
 
 test "$HEALTH_RESPONSE" = "OK"
 
+# Verify encrypted PHP database connectivity
+TLS_RESULT=$(sudo -u www-data php -r '
+require "/var/www/html/includes/connect.php";
+foreach (["Ssl_version", "Ssl_cipher"] as $v) {
+    $r = $con->query("SHOW SESSION STATUS LIKE \"$v\"");
+    $row = $r->fetch_assoc();
+    if (empty($row["Value"])) {
+        exit(1);
+    }
+    echo $row["Variable_name"] . ": " . $row["Value"] . PHP_EOL;
+}
+echo "TLS_VERIFICATION_PASSED" . PHP_EOL;
+')
+printf '%s\n' "$TLS_RESULT"
+printf '%s\n' "$TLS_RESULT" | grep -Fxq "TLS_VERIFICATION_PASSED"
 # Record successful completion
 install -d -m 0755 /var/lib/enpm818n
 
