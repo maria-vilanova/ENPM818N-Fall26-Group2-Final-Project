@@ -89,5 +89,17 @@ resource "aws_lb_listener" "alb_https_listener" {
   default_action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.alb_target_group.arn
+
+    forward {
+      target_group {
+        arn    = aws_lb_target_group.alb_target_group.arn
+        weight = 1
+      }
+
+      stickiness {
+        duration = 3600
+        enabled  = false
+      }
+    }
   }
 }

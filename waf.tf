@@ -2,6 +2,10 @@
 resource "aws_cloudwatch_log_group" "waf_logs" {
   name              = "aws-waf-logs-enpm818n"
   retention_in_days = 7
+
+  tags = {
+    Name = "enpm818n-waf-logs"
+  }
 }
 
 # Regional Web ACL protecting the application
