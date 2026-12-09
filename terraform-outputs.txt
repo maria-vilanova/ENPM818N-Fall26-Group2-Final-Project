@@ -1,8 +1,10 @@
+Outputs:
+
 alb_arn = "arn:aws:elasticloadbalancing:us-east-1:417455310242:loadbalancer/app/enpm818n-alb/df73910f7d2d6f0f"
 alb_dns_name = "enpm818n-alb-1688370209.us-east-1.elb.amazonaws.com"
 alb_security_group_id = "sg-0a2f08a12651328b2"
 app_security_group_id = "sg-05ea60c3a84a62a81"
-application_url = "http://enpm818n-alb-1688370209.us-east-1.elb.amazonaws.com"
+application_url = "https://enpm818n.us.ci"
 asg_arn = "arn:aws:autoscaling:us-east-1:417455310242:autoScalingGroup:66734850-9c52-4f20-abf2-4a1f47b4fdad:autoScalingGroupName/enpm818n-asg"
 asg_name = "enpm818n-asg"
 availability_zones = [
@@ -11,13 +13,16 @@ availability_zones = [
 ]
 combined_low_alarm_arn = "arn:aws:cloudwatch:us-east-1:417455310242:alarm:enpm818n-cpu-custom-combined-low-alarm"
 cpu_high_alarm_arn = "arn:aws:cloudwatch:us-east-1:417455310242:alarm:enpm818n-cpu-high-alarm"
-custom_ami_id = "ami-0f8d6d1e18eb8a292"
+custom_ami_id = "ami-0b03f1660cebbd260"
 database_endpoint = "enpm818n-ecommerce-mysql-db.cej8s24qubii.us-east-1.rds.amazonaws.com:3306"
 database_security_group_id = "sg-0a6bf23e2e41cfcb1"
 ec2_iam_role_name = "enpm818n-ec2-role"
 ec2_instance_profile_name = "enpm818n-ec2-profile"
-health_check_url = "http://enpm818n-alb-1688370209.us-east-1.elb.amazonaws.com/health.php"
+health_check_url = "https://enpm818n.us.ci/health.php"
 launch_template_id = "lt-0382889df00be2d53"
+phase3_cloudfront_url = "https://d1tzss5cubpfpy.cloudfront.net"
+phase3_distribution_id = "E1I3ZHMC5GAWJ5"
+phase3_static_bucket = "enpm818n-group2-static-417455310242"
 private_subnet_ids = [
   "subnet-06f5ba2ac16800465",
   "subnet-033ffcfe07b74f2cc",

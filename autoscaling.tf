@@ -41,6 +41,35 @@ resource "aws_autoscaling_group" "autoscaling_group" {
     ignore_changes = [desired_capacity]
   }
 
+  # Track enabled metrics defined in Console
+  enabled_metrics = [
+    "GroupAndWarmPoolDesiredCapacity",
+    "GroupAndWarmPoolTotalCapacity",
+    "GroupDesiredCapacity",
+    "GroupInServiceCapacity",
+    "GroupInServiceInstances",
+    "GroupMaxSize",
+    "GroupMinSize",
+    "GroupPendingCapacity",
+    "GroupPendingInstances",
+    "GroupStandbyCapacity",
+    "GroupStandbyInstances",
+    "GroupTerminatingCapacity",
+    "GroupTerminatingInstances",
+    "GroupTerminatingRetainedCapacity",
+    "GroupTerminatingRetainedInstances",
+    "GroupTotalCapacity",
+    "GroupTotalInstances",
+    "WarmPoolDesiredCapacity",
+    "WarmPoolMinSize",
+    "WarmPoolPendingCapacity",
+    "WarmPoolPendingRetainedCapacity",
+    "WarmPoolTerminatingCapacity",
+    "WarmPoolTerminatingRetainedCapacity",
+    "WarmPoolTotalCapacity",
+    "WarmPoolWarmedCapacity",
+  ]
+
   # Ensure the ALB listener and networking are ready
   depends_on = [
     aws_lb_listener.alb_listener,
