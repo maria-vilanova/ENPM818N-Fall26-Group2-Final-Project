@@ -134,6 +134,20 @@ EOF
 # Prepare a protected directory for runtime database configuration
 install -d -o root -g www-data -m 0750 /etc/enpm818n
 
+# Patch getIPAddress() to extract only the first client IP from X-Forwarded-For
+php -r '
+$file = "/var/www/html/functions/common_functions.php";
+$code = file_get_contents($file);
+$search = "\$ip = \$_SERVER[\x27HTTP_X_FORWARDED_FOR\x27];";
+$replace = "\$ipList = explode(\x27,\x27, \$_SERVER[\x27HTTP_X_FORWARDED_FOR\x27]); \$ip = trim(\$ipList[0]);";
+$updated = str_replace($search, $replace, $code, $count);
+if ($count !== 1) {
+    fwrite(STDERR, "Failed to patch getIPAddress() in $file\n");
+    exit(1);
+}
+file_put_contents($file, $updated);
+'
+
 # Configure application file permissions
 chown -R root:www-data "$WEB_ROOT"
 
@@ -154,6 +168,7 @@ echo "OK\n";
 EOF
 
 # Safely initialize the database schema & initial data from the Database/ subfolder once
+# Also alter 'card_details' table to use a composite primary key
 CNF_PASS=$(printf '%s' "$DB_PASS" | sed 's/\\/\\\\/g; s/"/\\"/g')
 cat <<EOF > /root/.my.cnf
 [client]
@@ -175,6 +190,8 @@ EOSQL
 
   if [ "$INIT_DONE" -eq 0 ]; then
     mysql --defaults-extra-file=/root/.my.cnf "${db_name}" < "$SCHEMA_FILE"
+    mysql --defaults-extra-file=/root/.my.cnf "${db_name}" \
+      -e "ALTER TABLE \`card_details\` DROP PRIMARY KEY, ADD PRIMARY KEY (\`product_id\`, \`ip_address\`);"
     mysql --defaults-extra-file=/root/.my.cnf "${db_name}" \
       -e "CREATE TABLE _schema_initialized (initialized_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);"
   fi
@@ -211,6 +228,7 @@ test ! -d "$WEB_ROOT/.git"
 # Verify PHP syntax
 php -l "$WEB_ROOT/index.php"
 php -l "$WEB_ROOT/includes/connect.php"
+php -l "$WEB_ROOT/functions/common_functions.php"
 php -l "$WEB_ROOT/health.php"
 
 # Verify Apache can process PHP requests
