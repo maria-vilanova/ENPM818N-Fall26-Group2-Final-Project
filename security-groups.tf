@@ -98,3 +98,17 @@ resource "aws_vpc_security_group_ingress_rule" "database_mysql" {
     Name = "${local.name_prefix}-database-mysql-in"
   }
 }
+
+# Allow inbound HTTPS traffic to the ALB
+resource "aws_vpc_security_group_ingress_rule" "alb_https" {
+  security_group_id = aws_security_group.alb_sg.id
+  description       = "Allow public HTTPS traffic"
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = 443
+  to_port           = 443
+  ip_protocol       = "tcp"
+
+  tags = {
+    Name = "${local.name_prefix}-alb-https-in"
+  }
+}

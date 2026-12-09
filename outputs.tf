@@ -62,13 +62,13 @@ output "alb_dns_name" {
 }
 
 output "application_url" {
-  description = "HTTP URL of the e-commerce application"
-  value       = "http://${aws_lb.alb.dns_name}"
+  description = "HTTPS URL of the e-commerce application"
+  value       = "https://enpm818n.us.ci"
 }
 
 output "health_check_url" {
-  description = "URL for verifying Apache and PHP availability"
-  value       = "http://${aws_lb.alb.dns_name}/health.php"
+  description = "HTTPS URL for verifying Apache and PHP availability"
+  value       = "https://enpm818n.us.ci/health.php"
 }
 
 # Target group information
