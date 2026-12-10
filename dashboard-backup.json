@@ -1,0 +1,249 @@
+{
+    "widgets": [
+        {
+            "type": "alarm",
+            "x": 0,
+            "y": 0,
+            "width": 24,
+            "height": 3,
+            "properties": {
+                "title": "Alarm status",
+                "alarms": [
+                    "arn:aws:cloudwatch:us-east-1:417455310242:alarm:enpm818n-cpu-high-alarm",
+                    "arn:aws:cloudwatch:us-east-1:417455310242:alarm:enpm818n-custom-requests-high-alarm",
+                    "arn:aws:cloudwatch:us-east-1:417455310242:alarm:enpm818n-cpu-custom-combined-low-alarm",
+                    "arn:aws:cloudwatch:us-east-1:417455310242:alarm:enpm818n-latency-cloudfront",
+                    "arn:aws:cloudwatch:us-east-1:417455310242:alarm:enpm818n-errorrates-cloudfront"
+                ],
+                "region": "us-east-1"
+            }
+        },
+        {
+            "type": "metric",
+            "x": 0,
+            "y": 3,
+            "width": 12,
+            "height": 6,
+            "properties": {
+                "title": "ASG CPU utilization (%)",
+                "view": "timeSeries",
+                "period": 60,
+                "stat": "Average",
+                "metrics": [
+                    [ "AWS/EC2", "CPUUtilization", "AutoScalingGroupName", "enpm818n-asg", { "label": "Average CPU" } ],
+                    [ "...", { "stat": "Maximum", "label": "Max CPU" } ]
+                ],
+                "yAxis": {
+                    "left": {
+                        "min": 0,
+                        "max": 100
+                    }
+                },
+                "annotations": {
+                    "horizontal": [
+                        {
+                            "label": "Scale out 70%",
+                            "value": 70
+                        },
+                        {
+                            "label": "Scale in 25%",
+                            "value": 25
+                        }
+                    ]
+                },
+                "region": "us-east-1"
+            }
+        },
+        {
+            "type": "metric",
+            "x": 12,
+            "y": 3,
+            "width": 12,
+            "height": 6,
+            "properties": {
+                "title": "Instances in service vs desired",
+                "view": "timeSeries",
+                "period": 60,
+                "stat": "Average",
+                "metrics": [
+                    [ "AWS/AutoScaling", "GroupInServiceInstances", "AutoScalingGroupName", "enpm818n-asg", { "label": "In service" } ],
+                    [ ".", "GroupDesiredCapacity", ".", ".", { "label": "Desired" } ]
+                ],
+                "yAxis": {
+                    "left": {
+                        "min": 0,
+                        "max": 4
+                    }
+                },
+                "region": "us-east-1"
+            }
+        },
+        {
+            "type": "metric",
+            "x": 0,
+            "y": 9,
+            "width": 8,
+            "height": 6,
+            "properties": {
+                "title": "ALB request count (per minute)",
+                "view": "timeSeries",
+                "period": 60,
+                "metrics": [
+                    [ { "expression": "SEARCH('{AWS/ApplicationELB,LoadBalancer} MetricName=\"RequestCount\" enpm818n-alb', 'Sum', 60)", "label": "Requests", "id": "r1" } ],
+                    [ { "expression": "SEARCH('{AWS/ApplicationELB,TargetGroup} MetricName=\"RequestCountPerTarget\" enpm818n-target-group', 'Sum', 60)", "label": "Requests per target", "id": "r2" } ]
+                ],
+                "annotations": {
+                    "horizontal": [
+                        {
+                            "label": "Scale out 200/target",
+                            "value": 200
+                        }
+                    ]
+                },
+                "region": "us-east-1"
+            }
+        },
+        {
+            "type": "metric",
+            "x": 8,
+            "y": 9,
+            "width": 8,
+            "height": 6,
+            "properties": {
+                "title": "ALB target response time (s)",
+                "view": "timeSeries",
+                "period": 60,
+                "metrics": [
+                    [ { "expression": "SEARCH('{AWS/ApplicationELB,LoadBalancer} MetricName=\"TargetResponseTime\" enpm818n-alb', 'Average', 60)", "label": "Average", "id": "l1" } ],
+                    [ { "expression": "SEARCH('{AWS/ApplicationELB,LoadBalancer} MetricName=\"TargetResponseTime\" enpm818n-alb', 'p95', 60)", "label": "p95", "id": "l2" } ]
+                ],
+                "annotations": {
+                    "horizontal": [
+                        {
+                            "label": "500 ms",
+                            "value": 0.5
+                        }
+                    ]
+                },
+                "region": "us-east-1"
+            }
+        },
+        {
+            "type": "metric",
+            "x": 16,
+            "y": 9,
+            "width": 8,
+            "height": 6,
+            "properties": {
+                "title": "5xx error rate (%)",
+                "view": "timeSeries",
+                "period": 60,
+                "metrics": [
+                    [ { "expression": "SEARCH('{AWS/ApplicationELB,LoadBalancer} MetricName=\"RequestCount\" enpm818n-alb', 'Sum', 60)", "label": "req", "id": "q1", "visible": false } ],
+                    [ { "expression": "SEARCH('{AWS/ApplicationELB,LoadBalancer} MetricName=\"HTTPCode_Target_5XX_Count\" enpm818n-alb', 'Sum', 60)", "label": "t5", "id": "q2", "visible": false } ],
+                    [ { "expression": "SEARCH('{AWS/ApplicationELB,LoadBalancer} MetricName=\"HTTPCode_ELB_5XX_Count\" enpm818n-alb', 'Sum', 60)", "label": "e5", "id": "q3", "visible": false } ],
+                    [ { "expression": "100*(FILL(SUM(q2),0)+FILL(SUM(q3),0))/SUM(q1)", "label": "5xx error rate %", "id": "pct" } ]
+                ],
+                "annotations": {
+                    "horizontal": [
+                        {
+                            "label": "1%",
+                            "value": 1
+                        }
+                    ]
+                },
+                "region": "us-east-1"
+            }
+        },
+        {
+            "type": "metric",
+            "x": 0,
+            "y": 15,
+            "width": 8,
+            "height": 6,
+            "properties": {
+                "title": "Target health",
+                "view": "timeSeries",
+                "period": 60,
+                "metrics": [
+                    [ { "expression": "SEARCH('{AWS/ApplicationELB,LoadBalancer,TargetGroup} MetricName=\"HealthyHostCount\" enpm818n', 'Average', 60)", "label": "Healthy", "id": "h1" } ],
+                    [ { "expression": "SEARCH('{AWS/ApplicationELB,LoadBalancer,TargetGroup} MetricName=\"UnHealthyHostCount\" enpm818n', 'Average', 60)", "label": "Unhealthy", "id": "h2" } ]
+                ],
+                "region": "us-east-1"
+            }
+        },
+        {
+            "type": "metric",
+            "x": 8,
+            "y": 15,
+            "width": 8,
+            "height": 6,
+            "properties": {
+                "title": "RDS CPU and connections",
+                "view": "timeSeries",
+                "period": 60,
+                "stat": "Average",
+                "metrics": [
+                    [ "AWS/RDS", "CPUUtilization", "DBInstanceIdentifier", "enpm818n-ecommerce-mysql-db", { "label": "CPU %" } ],
+                    [ ".", "DatabaseConnections", ".", ".", { "label": "Connections", "yAxis": "right" } ]
+                ],
+                "region": "us-east-1"
+            }
+        },
+        {
+            "type": "metric",
+            "x": 16,
+            "y": 15,
+            "width": 8,
+            "height": 6,
+            "properties": {
+                "title": "RDS IOPS and latency",
+                "view": "timeSeries",
+                "period": 60,
+                "stat": "Average",
+                "metrics": [
+                    [ "AWS/RDS", "ReadIOPS", "DBInstanceIdentifier", "enpm818n-ecommerce-mysql-db", { "label": "Read IOPS" } ],
+                    [ ".", "WriteIOPS", ".", ".", { "label": "Write IOPS" } ],
+                    [ ".", "ReadLatency", ".", ".", { "label": "Read latency (s)", "yAxis": "right" } ],
+                    [ ".", "WriteLatency", ".", ".", { "label": "Write latency (s)", "yAxis": "right" } ]
+                ],
+                "region": "us-east-1"
+            }
+        },
+        {
+            "type": "metric",
+            "x": 0,
+            "y": 21,
+            "width": 12,
+            "height": 6,
+            "properties": {
+                "title": "CloudFront requests and 5xx rate",
+                "view": "timeSeries",
+                "period": 300,
+                "metrics": [
+                    [ "AWS/CloudFront", "Requests", "Region", "Global", "DistributionId", "E1I3ZHMC5GAWJ5", { "stat": "Sum", "label": "Requests" } ],
+                    [ ".", "5xxErrorRate", ".", ".", ".", ".", { "stat": "Average", "label": "5xx %", "yAxis": "right" } ]
+                ],
+                "region": "us-east-1"
+            }
+        },
+        {
+            "type": "metric",
+            "x": 12,
+            "y": 21,
+            "width": 12,
+            "height": 6,
+            "properties": {
+                "title": "WAF allowed vs blocked",
+                "view": "timeSeries",
+                "period": 60,
+                "stat": "Sum",
+                "metrics": [
+                    [ "AWS/WAFV2", "AllowedRequests", "WebACL", "enpm818n-waf", "Region", "us-east-1", "Rule", "ALL", { "label": "Allowed" } ],
+                    [ ".", "BlockedRequests", ".", ".", ".", ".", ".", ".", { "label": "Blocked" } ]
+                ],
+                "region": "us-east-1"
+            }
+        }
+    ]
+}
