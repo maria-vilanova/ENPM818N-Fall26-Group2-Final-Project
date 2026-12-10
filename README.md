@@ -1,8 +1,8 @@
-﻿# ENPM818N Team E-Commerce Infrastructure
+# ENPM818N Team E-Commerce Infrastructure
 
 This project manages the team's AWS e-commerce environment with Terraform. The main project uses shared Terraform state in S3. The separate bootstrap project provisions that state bucket.
 
-This guide describes the checked-in configuration and the existing shared deployment reported by the team. Resource existence and health have not been independently verified against AWS for this document. Use the shared state and a reviewed plan to establish the current deployment status.
+This guide covers Phases 1–4: core infrastructure and autoscaling, TLS and WAF security, CDN and performance, and centralized monitoring. It reflects the project archive, Phase 4 plan configuration, and subsequent team-reported monitoring and deployment changes. Use the shared state and a reviewed plan to establish current deployment status.
 
 ## Project structure and file responsibilities
 
@@ -14,20 +14,25 @@ Terraform loads all top-level `.tf` files as one root module; filenames organize
 | [providers.tf](./providers.tf) | Selects the AWS region from inputs and adds the project tag. Does not hardcode a developer profile. |
 | [backend.tf](./backend.tf) | Declares the main project's partially configured S3 backend. |
 | [backend-prod.hcl](./backend-prod.hcl) | Supplies the shared bucket, state key, backend region, encryption, and S3 lock-file settings at initialization. |
-| [variables.tf](./variables.tf) | Declares region, networking, instance, database, ASG capacity, and scaling-threshold inputs with defaults. |
-| [terraform.tfvars](./terraform.tfvars) | Automatically loaded team settings, including `us-east-1`, instance sizes, ASG capacity, and database username `app_admin` (overrides the variable default). |
+| [variables.tf](./variables.tf) | Declares region, networking, instance, database, ASG capacity, scaling thresholds, and the required pinned `base_ami_id` input. |
+| [terraform.tfvars](./terraform.tfvars) | Automatically loaded team settings, including `us-east-1`, instance sizes, ASG capacity, database username `app_admin`, pinned base AMI ID, and optional dashboard metric identifiers. |
 | [locals.tf](./locals.tf) | Defines the common resource name prefix, `enpm818n`. |
 | [networking.tf](./networking.tf) | Discovers Availability Zones and creates the VPC, subnets, internet gateway, route tables, and associations. |
 | [security-groups.tf](./security-groups.tf) | Defines ALB, application, and database security groups and their traffic rules. |
 | [iam.tf](./iam.tf) | Creates the EC2 role and instance profile and attaches Systems Manager and Secrets Manager policies. |
 | [database.tf](./database.tf) | Creates private Multi-AZ RDS MySQL, its subnet group, and the customer-managed KMS key and alias. Enables RDS-managed master credentials. |
-| [ami-builder.tf](./ami-builder.tf) | Selects the latest matching Canonical Ubuntu 24.04 image and creates the EC2 builder with templated installation user data. |
+| [ami-builder.tf](./ami-builder.tf) | Looks up the pinned Canonical Ubuntu 24.04 AMI by ID and creates the EC2 builder with templated installation user data. Ignores changes to public IP association and replaces the builder when user data changes. |
 | [scripts/ami-setup.sh](./scripts/ami-setup.sh) | Installs Apache, PHP, MySQL client, AWS CLI, and stress-ng; fetches the pinned application commit; retrieves the RDS secret; writes database configuration; initializes the schema; creates the health endpoint and completion marker. Keep Unix LF line endings. |
 | [custom-ami.tf](./custom-ami.tf) | Adds a 240-second wait and captures a custom AMI from the builder. The wait does not check script completion. |
-| [launch-template.tf](./launch-template.tf) | Defines application instance settings using the custom AMI, EC2 profile, security group, public IPs, and IMDSv2. |
-| [autoscaling.tf](./autoscaling.tf) | Creates the ASG, two step scale-out policies, and one combined-condition scale-in policy. |
-| [alb.tf](./alb.tf) | Creates the internet-facing ALB, HTTP listener, and application target group. |
+| [launch-template.tf](./launch-template.tf) | Defines application instance settings using the custom AMI, EC2 profile, security group, public IPs, and IMDSv2. Detailed monitoring was subsequently enabled for one-minute CPU metrics; verify the change is committed. |
+| [autoscaling.tf](./autoscaling.tf) | Creates the ASG, one-minute ASG group metrics, two step scale-out policies, and one combined-condition scale-in policy. Uses the latest launch template version. |
+| [alb.tf](./alb.tf) | Creates the internet-facing ALB, HTTP-to-HTTPS redirect, HTTPS listener using an existing issued ACM certificate, and HTTP application target group. |
 | [monitoring.tf](./monitoring.tf) | Creates high-CPU, high-request-count, and combined-low metric alarms that trigger scaling. |
+| [waf.tf](./waf.tf) | Creates the regional WAF web ACL, ALB association, CloudWatch log group and logging configuration; includes managed common and SQL injection rules and IP rate limiting. |
+| [phase3-cdn.tf](./phase3-cdn.tf) | Creates the CloudFront distribution, private static asset bucket, public-access block, objects, origin access control, bucket policy and public-catalog cache policy. Defines CDN outputs. |
+| [phase3-assets/](./phase3-assets/) | Contains the CSS and JavaScript files uploaded to the static asset bucket. |
+| [phase3-monitoring.tf](./phase3-monitoring.tf) | Enables additional CloudFront metrics; creates latency and error alarms, SNS topic and email subscription. |
+| [phase4-monitoring.tf](./phase4-monitoring.tf) | Creates the centralized CloudWatch dashboard, optional CloudFront/WAF widgets and `dashboard_url` output. |
 | [outputs.tf](./outputs.tf) | Exposes networking IDs, AMI and launch template IDs, application URLs, ASG, alarm, IAM, database, and secret identifiers. `secret_arn` is a Secrets Manager secret ARN, not a password. |
 | [.terraform.lock.hcl](./.terraform.lock.hcl) | Records selected main-project provider versions and checksums. Share this file with the team. |
 | [.gitignore](./.gitignore) | Excludes local Terraform downloads, state, `*.tfplan` plans, and common credential files. |
@@ -46,16 +51,20 @@ The main configuration declares the following resources. Counts below describe c
 | Area | Resources and current settings |
 | --- | --- |
 | Network | One VPC (`10.0.0.0/16`), one internet gateway, two public subnets (`10.0.1.0/24`, `10.0.2.0/24`), two private subnets (`10.0.3.0/24`, `10.0.4.0/24`), two route tables, and four subnet associations across two available AZs. Private subnets have no configured internet route or NAT gateway. |
-| Network access | Three security groups and five standalone rules: public HTTP to ALB, ALB HTTP egress to app, app HTTP ingress from ALB, unrestricted app egress, and MySQL TCP 3306 ingress from app to database. No SSH ingress is configured. |
+| Network access | Three security groups and six standalone rules: public HTTP and HTTPS to ALB, ALB HTTP egress to app, app HTTP ingress from ALB, unrestricted app egress, and MySQL TCP 3306 ingress from app to database. No SSH ingress is configured. |
 | Build/image | One managed EC2 AMI builder, an encrypted 16 GiB gp3 builder root volume, one custom AMI and its backing snapshot(s), plus one Terraform time-wait resource. The builder remains managed after imaging; Terraform does not automatically remove it. |
 | Application compute | One launch template and one ASG across public subnets. Configured min/initial desired/max capacity is 1/1/3 with `t3.micro` instances. ASG instances and volumes are created by Auto Scaling; current capacity may differ due to scaling. |
-| Load balancing | One public application load balancer, one HTTP port-80 listener, and one instance target group with `/health.php` checks. No HTTPS listener or certificate is configured. |
+| Load balancing | One public application load balancer, one HTTP port-80 redirect listener, one HTTPS port-443 listener using an existing ACM certificate, and one HTTP instance target group with `/health.php` checks. |
 | Scaling and monitoring | Three scaling policies and three CloudWatch metric alarms. Defaults: CPU scale-out at 70%, request scale-out at 200 requests per target; step bounds 15 CPU percentage points and 100 requests. Scale-in requires both CPU < 25% and requests < 50 for three evaluation periods. |
+| Web security | Regional WAF web ACL `enpm818n-waf`, ALB association, logging configuration and CloudWatch log group `aws-waf-logs-enpm818n` (7-day retention). Managed common and SQL injection rules; configured rate limit of 2,000 requests per source IP over 300 seconds. |
+| CDN and static content | One CloudFront distribution with HTTPS storefront origin and private S3 origin, one static bucket, public-access block, three static objects, origin access control and bucket policy. A separate public-catalog cache policy is declared but is not attached to a behavior in the reviewed configuration. |
+| CDN monitoring | Additional CloudFront metrics subscription, two CloudWatch alarms, one SNS topic and one email subscription (confirmation required). |
+| Dashboard | One CloudWatch dashboard `enpm818n-dashboard`, with core EC2/ASG, ALB and RDS widgets plus optional CloudFront and WAF widgets. |
 | Database | One nonpublic, Multi-AZ MySQL 8.0 RDS instance (`db.t3.micro`, 20 GiB gp3), one DB subnet group, and an RDS-managed Secrets Manager master credential secret. The secret is managed through RDS, not a separate Terraform secret resource. |
 | Encryption | One rotating customer-managed KMS key and one alias, used for RDS storage and its managed secret. |
 | EC2 identity | One EC2 IAM role, one instance profile, and two attachments: `AmazonSSMManagedInstanceCore` and `SecretsManagerReadWrite`. These serve instances; they are separate from developers' dedicated IAM roles. |
 
-Traffic flows from the internet through the ALB to application EC2 instances, then to private RDS. Instance administration uses Systems Manager Session Manager. The health endpoint checks Apache/PHP availability; it does not prove database connectivity or storefront correctness.
+Traffic can reach the HTTPS ALB directly or through CloudFront. CloudFront serves the three configured static asset paths from private S3 using origin access control; other requests go to the HTTPS storefront origin with caching disabled. The regional WAF protects the ALB, not the S3 origin or CloudFront distribution directly. The ALB forwards HTTP to application EC2 instances, which access private RDS. Instance administration uses Systems Manager Session Manager. The health endpoint checks Apache/PHP availability; it does not prove database connectivity or storefront correctness.
 
 ## Bootstrap and shared state
 
@@ -141,7 +150,7 @@ Do not use `-migrate-state` for normal onboarding, accept a state-copy prompt bl
 
 ### 3. Coordinate and edit
 
-Start from the latest team source revision and agree who will apply to the shared environment. Make changes in the main root module, preserving shared declarations rather than adding duplicate providers or resources. Review [terraform.tfvars](./terraform.tfvars) because changes there affect the shared deployment. All currently declared inputs have defaults, and this file is loaded automatically; no `-var-file` argument is needed for it.
+Start from the latest team source revision and agree who will apply to the shared environment. Make changes in the main root module, preserving shared declarations rather than adding duplicate providers or resources. Review [terraform.tfvars](./terraform.tfvars) because changes there affect the shared deployment. This file is loaded automatically; no `-var-file` argument is needed for it. Ensure required `base_ami_id` and `phase3_alert_email` inputs are supplied (the latter may be supplied locally through `TF_VAR_phase3_alert_email`).
 
 ### 4. Format and validate
 
@@ -160,7 +169,7 @@ terraform plan -lock-timeout=5m -out="team-change.tfplan"
 terraform show "team-change.tfplan"
 ```
 
-Review all additions, updates, replacements, and deletions with the team. Confirm the expected account, resource names, and scope. Pay particular attention to RDS, KMS key policies, networking, and builder/AMI replacement. An unexpected diff should be explained before applying; even an unchanged checkout can produce changes because the base AMI lookup selects the latest matching image.
+Review all additions, updates, replacements, and deletions with the team. Confirm the expected account, resource names, and scope. Pay particular attention to RDS, KMS key policies, networking, and builder/AMI replacement. An unexpected diff should be explained before applying; the base AMI is now pinned to avoid unintended replacements when Canonical publishes a new image. Changes to the pinned ID or builder user data can still trigger replacement.
 
 Use the `.tfplan` extension so the existing ignore rule excludes saved plans. Plans and state can contain sensitive values; keep them local and do not attach them to source reviews or commit them.
 
@@ -190,17 +199,69 @@ Check the storefront as well as health, ALB target health, ASG instances, and re
 
 Share the source/documentation changes and deployment outcome through the team's normal review process. Commit provider lock changes when intentional. Do not commit state, plans, credentials, or generated local provider downloads. Avoid routine `-target`, `destroy`, or manual state manipulation on the shared deployment.
 
-## Important behavior when changing the application image
+## Phase 2–4 configuration and verification
 
-Routine development uses the full plan/apply workflow above. A plan that changes the builder or AMI requires additional coordination:
+| Input or prerequisite | Purpose |
+| --- | --- |
+| `base_ami_id` | Required approved Ubuntu 24.04 AMI ID in the deployment region. |
+| `phase3_alert_email` | Required SNS email subscription endpoint; confirm the subscription after creation. |
+| `cloudfront_distribution_id` | Optional dashboard input; empty omits CloudFront widgets. |
+| `waf_web_acl_name` | Optional dashboard input; empty omits WAF widgets. |
+| `enpm818n.us.ci` | Existing DNS name and issued regional ACM certificate; Terraform looks up the certificate rather than provisioning it. |
 
-- The 240-second wait is only a delay, not proof that cloud-init succeeded. Before imaging a new/replaced builder, verify cloud-init completion, `/var/log/enpm818n-ami-setup.log`, and `/var/lib/enpm818n/ami-setup-complete` through Session Manager. A reviewed staged build may be needed; do not assume an uninterrupted full apply will wait for installation success.
-- The setup script currently retrieves the RDS secret on the builder and writes `/etc/enpm818n/database.php` before imaging. The AMI can therefore contain database credentials. The launch template has no runtime credential-refresh user data; secret rotation will not automatically update that baked file. Treat the AMI and snapshots as sensitive and review this design before sharing images or changing secret handling.
-- The setup script initializes the database as part of image preparation. Rebuilding is not solely a packaging operation; review its database effects and test storefront connectivity.
-- A new launch template version does not by itself guarantee that existing ASG instances are replaced. No instance-refresh block is configured; coordinate a rollout separately when application images change.
-- The KMS key policy includes the active caller's underlying IAM identity. Planning from a different developer role may propose policy changes. Review those changes with the team to preserve intended access.
-- RDS deletion protection is enabled, but `skip_final_snapshot = true`. Database replacement/deletion requires deliberate review and backup planning. Backend bucket `prevent_destroy` is separate from application-resource protection.
+After a teardown/redeploy, update external DNS to the new ALB if necessary and verify the certificate remains issued. Update the optional dashboard identifiers if the distribution or ACL changes. Direct Terraform resource references for these optional widgets would avoid stale identifiers, but are not implemented in the reviewed Phase 4 configuration.
 
-## Documentation verification
+### HTTPS, WAF and CDN
 
-This README was checked against the local Terraform configuration and installation script. Its workflow targets the existing shared deployment. No AWS identity check, backend initialization, plan, apply, or live resource inspection was performed while writing it. The historical individual-deployment notes are not evidence that the current combined environment has passed the same tests.
+```powershell
+curl.exe -I http://enpm818n.us.ci/health.php
+curl.exe --fail --show-error https://enpm818n.us.ci/health.php
+$cdn = terraform output -raw phase3_cloudfront_url
+curl.exe -I "$cdn/assets/css/main.css"
+curl.exe --fail --show-error "$cdn/health.php"
+```
+
+Expect HTTP 301 redirection, successful HTTPS health checks and successful CDN asset responses. Repeat asset requests and inspect `X-Cache` and `Age` headers for caching evidence. Check the storefront and its session-dependent functions through the CDN. Inspect WAF allowed/blocked metrics and logs. CloudFront origin latency alarm uses p50 > 500 ms and the 5xx error alarm uses > 1%, both over five-minute periods; only the error alarm is configured to notify SNS. Additional CloudFront metrics may incur charges.
+
+### Autoscaling tests
+
+Start with one healthy ASG instance and confirm one-minute EC2 CPU datapoints. ASG group metrics alone do not enable detailed EC2 monitoring. Existing instances require manual detailed monitoring or replacement after a launch template change.
+
+From Session Manager on an ASG webserver (not the builder):
+
+```bash
+cd /tmp
+stress-ng --cpu 0 --cpu-load 100 --timeout 300s --metrics-brief
+```
+
+For request-based testing, use a controlled HTTP rate against the direct ALB-backed application URL, not the CDN. With `hey` installed:
+
+```bash
+hey -z 4m -c 1 -q 4 https://enpm818n.us.ci/health.php
+```
+
+| Condition | Expected action |
+| --- | --- |
+| Average CPU >= 70% and < 85% | Add one instance |
+| Average CPU >= 85% | Add two instances |
+| Requests per target/min >= 200 and < 300 | Add one instance |
+| Requests per target/min >= 300 | Add two instances |
+| CPU < 25% AND requests per target/min < 50 | Remove one instance |
+
+Scale-out alarms evaluate two one-minute periods; scale-in evaluates three. Scale-out warmup is 180 seconds; scale-in cooldown is 300 seconds. Capacity stays within 1–3 instances. Keep request rates below the WAF limit, stop artificial load after testing and allow the group to return to one healthy instance. Light periodic health requests can help keep ALB metric datapoints available during scale-in. Capture alarm graphs, ASG activity history and target health. The team reported successful CPU and request scale-out and combined scale-in tests.
+
+### CloudWatch dashboard
+
+Use `terraform output -raw dashboard_url` to open the dashboard. Verify alarm status, average ASG CPU, desired/in-service capacity, ALB requests, 5xx errors, average/p90 response time, target health, RDS CPU/connections/IOPS/latency, and optional CDN/WAF metrics. Dashboard annotations are visual thresholds, not additional alarms. Check widget identifiers if metrics are missing.
+
+The existing console-created dashboard was imported into shared state and the team reported successful deployment. Do not repeat the import if it is already managed. For adoption of an existing unmanaged dashboard only, back up its JSON, then run:
+
+```powershell
+terraform import aws_cloudwatch_dashboard.phase4 enpm818n-dashboard
+terraform plan -out="phase-4-updated.tfplan"
+terraform apply "phase-4-updated.tfplan"
+```
+
+Review the new plan before applying. Import changes state, so previously saved plans must be regenerated. Dashboard updates replace widget configuration, not historical metric data. Avoid editing the managed dashboard directly in the console unless the change is also reflected in Terraform.
+
+
