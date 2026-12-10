@@ -29,6 +29,11 @@ resource "aws_launch_template" "launch_template" {
     http_put_response_hop_limit = 1
   }
 
+  # Enable one-minute EC2 CloudWatch metrics for accurate autoscaling
+  monitoring {
+    enabled = true
+  }
+
   # Tag automatically launched EC2 instances
   tag_specifications {
     resource_type = "instance"
